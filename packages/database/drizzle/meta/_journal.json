@@ -15,6 +15,13 @@
       "when": 1796361968499,
       "tag": "0001_bouncy_glorian",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796365759027,
+      "tag": "0002_glossy_madame_hydra",
+      "breakpoints": true
     }
   ]
 }

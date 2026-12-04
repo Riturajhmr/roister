@@ -14,7 +14,7 @@ const tabs = [
   { href: "/leads", label: "Leads", icon: Workflow },
 ];
 
-export function DetailHeader({ campaign, campaignId }: { campaign?: CampaignSummary; campaignId: string }) {
+export function DetailHeader({ campaign, campaignId, isDemo = false }: { campaign?: CampaignSummary; campaignId: string; isDemo?: boolean }) {
   const pathname = usePathname();
   return <>
     <div className="mb-6">
@@ -24,7 +24,7 @@ export function DetailHeader({ campaign, campaignId }: { campaign?: CampaignSumm
         {campaign ? <StatusBadge status={campaign.status} /> : <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">Not connected</span>}
       </div>
     </div>
-    {campaign ? <div className="mb-5"><DemoBanner>All values in this campaign are illustrative development data, not saved or processed records.</DemoBanner></div> : null}
+    {isDemo ? <div className="mb-5"><DemoBanner>All values in this campaign are illustrative development data, not saved or processed records.</DemoBanner></div> : null}
     <nav aria-label="Campaign sections" className="mb-7 flex overflow-x-auto border-b border-slate-200">
       {tabs.map(({ href, label, icon: Icon }) => {
         const target = `/campaigns/${campaignId}${href}`;

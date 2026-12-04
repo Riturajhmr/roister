@@ -70,6 +70,7 @@ export const campaignFiles = pgTable("campaign_files", {
   check("campaign_files_object_key_not_blank", sql`length(trim(${table.objectKey})) > 0`),
   index("campaign_files_campaign_created_idx").on(table.campaignId, table.createdAt),
   uniqueIndex("campaign_files_storage_object_unique").on(table.storageProvider, table.objectKey),
+  uniqueIndex("campaign_files_campaign_type_active_unique").on(table.campaignId, table.fileType).where(sql`${table.uploadStatus} <> 'failed'`),
 ]);
 
 export const icpProfiles = pgTable("icp_profiles", {

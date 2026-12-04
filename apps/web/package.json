@@ -5,11 +5,13 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build --webpack",
+    "test": "node --import tsx --test test/*.test.ts",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1184.0",
     "@roister/shared": "*",
     "lucide-react": "^1.87.0",
     "next": "^16.5.0",
@@ -24,6 +26,7 @@
     "eslint": "^9.39.1",
     "eslint-config-next": "^16.5.0",
     "tailwindcss": "^4.1.17",
+    "tsx": "^4.20.6",
     "typescript": "^5.9.3"
   }
 }

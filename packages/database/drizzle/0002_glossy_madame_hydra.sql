@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "campaign_files_campaign_type_active_unique" ON "campaign_files" USING btree ("campaign_id","file_type") WHERE "campaign_files"."upload_status" <> 'failed';

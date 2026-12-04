@@ -1,12 +1,12 @@
 import { FileCheck2, FileSpreadsheet, FileText } from "lucide-react";
-import { BackendUnavailable } from "@/components/campaigns/backend-unavailable";
 import { PageHeading } from "@/components/ui/page-heading";
 import { hasDemoResults, isDemoCampaign, demoFiles } from "@/lib/mock/demo-data";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PersistedFiles } from "@/components/campaigns/persisted-files";
 
 export default async function CampaignFilesPage({ params }: { params: Promise<{ campaignId: string }> }) {
   const { campaignId } = await params;
-  if (!isDemoCampaign(campaignId)) return <BackendUnavailable />;
+  if (!isDemoCampaign(campaignId)) return <PersistedFiles campaignId={campaignId} />;
   if (!hasDemoResults(campaignId)) return <EmptyState title="No files in this example" description="This failed-job example has no sample file records. Live campaign files are not connected." />;
   return <>
     <PageHeading title="Campaign files" description="Source files associated with this campaign." />
