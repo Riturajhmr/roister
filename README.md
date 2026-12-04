@@ -52,7 +52,7 @@ Health check: `GET /api/health` returns JSON with application health and service
 
 ## Current implementation status
 
-Phases 1–2 provide the workspace foundation, responsive landing page, health endpoint, worker lifecycle shell, shared status schemas, Neon/Drizzle schema and initial SQL migration. They do not yet process CSVs, qualify leads, call an LLM, execute worker jobs, or implement the full campaign UI. See [Phase 0 requirements](docs/REQUIREMENTS.md) and [implementation plan](docs/IMPLEMENTATION_PLAN.md) for the recorded scope and next steps.
+Phases 1–2 provide the workspace foundation, health endpoint, worker lifecycle shell, shared status schemas, Neon/Drizzle schema and initial SQL migration. Phase 3 adds responsive campaign dashboard, creation form, processing, prompt, file, lead, and overview screens. The campaign UI uses clearly labelled development-only sample data; campaign creation and backend APIs are not connected. CSV processing, qualification, LLM calls, and worker jobs are not implemented. See [Phase 0 requirements](docs/REQUIREMENTS.md) and [implementation plan](docs/IMPLEMENTATION_PLAN.md) for the recorded scope and next steps.
 
 ## Database architecture
 
