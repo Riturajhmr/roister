@@ -1,4 +1,5 @@
 import type { LeadProcessingStatus } from "@roister/shared";
+export * from "./icp-schema.js";
 
 export interface IcpExtractionInput {
   documentText: string;

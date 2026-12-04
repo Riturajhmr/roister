@@ -71,6 +71,27 @@ test("schema declares key uniqueness, indexes, and qualification checks", () => 
   assert.equal(getTableConfig(processingCheckpoints).foreignKeys.length, 1);
 });
 
+test("ICP and prompt schema supports extraction review and retry-safe prompt history", async () => {
+  const icpConfig = getTableConfig(icpProfiles);
+  assert(icpConfig.columns.some((column) => column.name === "source_text"));
+  assert(icpConfig.columns.some((column) => column.name === "extraction_metadata"));
+  assert(icpConfig.indexes.some((index) => index.config.name === "icp_profiles_source_file_unique"));
+
+  const promptConfig = getTableConfig(promptVersions);
+  assert(promptConfig.uniqueConstraints.some((constraint) => constraint.name === "prompt_versions_campaign_stage_version_unique"));
+  assert(promptConfig.indexes.some((index) => index.config.name === "prompt_versions_one_active_per_stage"));
+  assert(promptConfig.indexes.some((index) => index.config.name === "prompt_versions_generation_key_unique"));
+  assert(promptConfig.columns.some((column) => column.name === "provider_name"));
+  assert(promptConfig.columns.some((column) => column.name === "model_name"));
+
+  const migrationFiles = (await readdir(new URL("../drizzle/", import.meta.url))).filter((file) => /^\d+_.*\.sql$/.test(file)).sort();
+  const migrations = await Promise.all(migrationFiles.map((file) => readFile(new URL(`../drizzle/${file}`, import.meta.url), "utf8")));
+  const allMigrations = migrations.join("\n");
+  assert.match(allMigrations, /source_text/);
+  assert.match(allMigrations, /generation_key/);
+  assert.match(allMigrations, /processing_errors_job_stage_type_without_row_unique/);
+});
+
 test("Drizzle Kit config and database scripts are present without requiring credentials", async () => {
   const configText = await readFile(new URL("../drizzle.config.ts", import.meta.url), "utf8");
   const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as {

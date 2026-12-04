@@ -1,12 +1,12 @@
-import { BackendUnavailable } from "@/components/campaigns/backend-unavailable";
 import { PromptCard } from "@/components/prompts/prompt-card";
 import { PageHeading } from "@/components/ui/page-heading";
 import { hasDemoResults, isDemoCampaign } from "@/lib/mock/demo-data";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PersistedPrompts } from "@/components/prompts/persisted-prompts";
 
 export default async function PromptsPage({ params }: { params: Promise<{ campaignId: string }> }) {
   const { campaignId } = await params;
-  if (!isDemoCampaign(campaignId)) return <BackendUnavailable />;
+  if (!isDemoCampaign(campaignId)) return <><PageHeading title="ICP and prompts" description="Review extracted ICP evidence and edit versioned company-fit and title-fit prompt templates." /><PersistedPrompts campaignId={campaignId} /></>;
   if (!hasDemoResults(campaignId)) return <EmptyState title="No prompts in this example" description="This failed-job example is only included to show processing recovery states. There are no prompt or lead results attached to it." />;
   return <>
     <PageHeading title="Prompts" description="Review the prompt text associated with company and title fit evaluation." />

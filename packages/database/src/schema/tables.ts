@@ -21,7 +21,7 @@ export const campaignStatusEnum = pgEnum("campaign_status", [
 ]);
 export const campaignFileTypeEnum = pgEnum("campaign_file_type", ["csv", "icp_pdf"]);
 export const uploadStatusEnum = pgEnum("upload_status", ["pending", "uploading", "uploaded", "failed"]);
-export const icpExtractionStatusEnum = pgEnum("icp_extraction_status", ["pending", "processing", "completed", "failed"]);
+export const icpExtractionStatusEnum = pgEnum("icp_extraction_status", ["pending", "processing", "completed", "needs_review", "failed"]);
 export const fitStageEnum = pgEnum("fit_stage", ["company_fit", "title_fit"]);
 export const jobStatusEnum = pgEnum("processing_job_status", ["queued", "running", "retrying", "completed", "failed", "cancelled"]);
 export const processingStageEnum = pgEnum("processing_stage", [
@@ -78,14 +78,18 @@ export const icpProfiles = pgTable("icp_profiles", {
   campaignId: uuid("campaign_id").notNull().references(() => campaigns.id, { onDelete: "cascade" }),
   sourceFileId: uuid("source_file_id").notNull().references(() => campaignFiles.id, { onDelete: "restrict" }),
   extractedCriteria: jsonb("extracted_criteria").$type<Record<string, unknown>>(),
+  sourceText: text("source_text"),
+  extractionMetadata: jsonb("extraction_metadata").$type<Record<string, unknown>>().notNull().default({}),
   extractionStatus: icpExtractionStatusEnum("extraction_status").notNull().default("pending"),
   extractionError: text("extraction_error"),
   modelName: varchar("model_name", { length: 160 }),
+  providerName: varchar("provider_name", { length: 100 }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (table) => [
   index("icp_profiles_campaign_created_idx").on(table.campaignId, table.createdAt),
   index("icp_profiles_source_file_idx").on(table.sourceFileId),
+  uniqueIndex("icp_profiles_source_file_unique").on(table.sourceFileId),
 ]);
 
 export const promptVersions = pgTable("prompt_versions", {
@@ -96,6 +100,9 @@ export const promptVersions = pgTable("prompt_versions", {
   promptText: text("prompt_text").notNull(),
   sourceIcpProfileId: uuid("source_icp_profile_id").references(() => icpProfiles.id, { onDelete: "set null" }),
   isActive: boolean("is_active").notNull().default(true),
+  providerName: varchar("provider_name", { length: 100 }),
+  modelName: varchar("model_name", { length: 160 }),
+  generationKey: varchar("generation_key", { length: 255 }),
   createdAt: createdAt(),
 }, (table) => [
   check("prompt_versions_number_positive", sql`${table.versionNumber} > 0`),
@@ -103,6 +110,7 @@ export const promptVersions = pgTable("prompt_versions", {
   unique("prompt_versions_campaign_stage_version_unique").on(table.campaignId, table.fitStage, table.versionNumber),
   uniqueIndex("prompt_versions_one_active_per_stage").on(table.campaignId, table.fitStage).where(sql`${table.isActive} = true`),
   index("prompt_versions_source_icp_idx").on(table.sourceIcpProfileId),
+  uniqueIndex("prompt_versions_generation_key_unique").on(table.generationKey).where(sql`${table.generationKey} IS NOT NULL`),
 ]);
 
 export const processingJobs = pgTable("processing_jobs", {
@@ -225,6 +233,7 @@ export const processingErrors = pgTable("processing_errors", {
   index("processing_errors_lead_idx").on(table.leadId),
   index("processing_errors_campaign_stage_idx").on(table.campaignId, table.stage),
   uniqueIndex("processing_errors_job_stage_row_type_unique").on(table.processingJobId, table.stage, table.sourceRowNumber, table.errorType).where(sql`${table.sourceRowNumber} IS NOT NULL`),
+  uniqueIndex("processing_errors_job_stage_type_without_row_unique").on(table.processingJobId, table.stage, table.errorType).where(sql`${table.sourceRowNumber} IS NULL`),
 ]);
 
 export const processingCheckpoints = pgTable("processing_checkpoints", {

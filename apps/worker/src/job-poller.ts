@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { claimNextProcessingJob, closeDatabasePool } from "@roister/database";
 import { processCsvImportJob, recordCsvImportFailure, CSV_IMPORT_LEASE_SECONDS } from "./csv/process-job.js";
+import { processIcpExtractionJob, recordIcpExtractionFailure } from "./icp/process-job.js";
 
 export interface JobPoller {
   start(): Promise<void>;
@@ -10,17 +11,17 @@ export interface JobPoller {
 
 export type PollerDependencies = {
   claim(workerId: string, leaseSeconds: number): Promise<unknown>;
-  process(job: { id: string; campaign_id: string; idempotency_key: string }, workerId: string): Promise<void>;
-  fail(job: { id: string; campaign_id: string; idempotency_key: string }, workerId: string, error: unknown): Promise<unknown>;
+  process(job: { id: string; campaign_id: string; idempotency_key: string; current_stage: string }, workerId: string): Promise<void>;
+  fail(job: { id: string; campaign_id: string; idempotency_key: string; current_stage: string }, workerId: string, error: unknown): Promise<unknown>;
   close(): Promise<void>;
   pollIntervalMs?: number;
   workerId?: string;
 };
 
 const defaultDependencies: PollerDependencies = {
-  claim: (workerId, leaseSeconds) => claimNextProcessingJob(workerId, leaseSeconds, "import"),
-  process: processCsvImportJob,
-  fail: recordCsvImportFailure,
+  claim: async (workerId, leaseSeconds) => await claimNextProcessingJob(workerId, leaseSeconds, "icp_extraction") ?? await claimNextProcessingJob(workerId, leaseSeconds, "import"),
+  process: async (job, workerId) => job.current_stage === "icp_extraction" ? processIcpExtractionJob(job, workerId) : processCsvImportJob(job, workerId),
+  fail: (job, workerId, error) => job.current_stage === "icp_extraction" ? recordIcpExtractionFailure(job, workerId, error) : recordCsvImportFailure(job, workerId, error),
   close: closeDatabasePool,
 };
 
@@ -33,9 +34,9 @@ export function createJobPoller(dependencies: PollerDependencies = defaultDepend
   async function run() {
     while (!stopping) {
       try {
-        const claimed = await dependencies.claim(workerId, CSV_IMPORT_LEASE_SECONDS) as { id?: string; campaign_id?: string; idempotency_key?: string } | null;
+        const claimed = await dependencies.claim(workerId, CSV_IMPORT_LEASE_SECONDS) as { id?: string; campaign_id?: string; idempotency_key?: string; current_stage?: string } | null;
         if (!claimed) { await delay(dependencies.pollIntervalMs ?? 2_000); continue; }
-        const job = { id: claimed.id!, campaign_id: claimed.campaign_id!, idempotency_key: claimed.idempotency_key! };
+        const job = { id: claimed.id!, campaign_id: claimed.campaign_id!, idempotency_key: claimed.idempotency_key!, current_stage: claimed.current_stage! };
         try {
           await dependencies.process(job, workerId);
         } catch (error) {
