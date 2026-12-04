@@ -15,6 +15,10 @@
     "dev:worker": "npm run dev --workspace=@roister/worker",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
+    "test:database": "npm run test --workspace=@roister/database",
+    "db:generate": "npm run db:generate --workspace=@roister/database",
+    "db:migrate": "npm run db:migrate --workspace=@roister/database",
+    "db:studio": "npm run db:studio --workspace=@roister/database",
     "lint": "npm run lint --workspace=@roister/web",
     "start": "npm run start --workspace=@roister/web"
   }

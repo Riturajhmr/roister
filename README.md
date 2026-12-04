@@ -52,4 +52,33 @@ Health check: `GET /api/health` returns JSON with application health and service
 
 ## Current implementation status
 
-Phase 1 provides the workspace structure, responsive landing page, health endpoint, worker lifecycle shell, shared status schemas, and database/qualification interfaces. It does not yet create database tables or migrations, process CSVs, qualify leads, call an LLM, or implement the full campaign UI. See [Phase 0 requirements](docs/REQUIREMENTS.md) and [implementation plan](docs/IMPLEMENTATION_PLAN.md) for the recorded scope and next steps.
+Phases 1–2 provide the workspace foundation, responsive landing page, health endpoint, worker lifecycle shell, shared status schemas, Neon/Drizzle schema and initial SQL migration. They do not yet process CSVs, qualify leads, call an LLM, execute worker jobs, or implement the full campaign UI. See [Phase 0 requirements](docs/REQUIREMENTS.md) and [implementation plan](docs/IMPLEMENTATION_PLAN.md) for the recorded scope and next steps.
+
+## Database architecture
+
+The `@roister/database` workspace uses Neon PostgreSQL and Drizzle ORM. Its schema tracks campaigns, uploaded-file metadata (object keys only; file bytes stay in object storage), extracted ICP profiles, immutable prompt versions, processing jobs and leases, source leads, qualification results, processing errors, and per-stage checkpoints. Campaign and job counters are operational progress fields; lead and result rows remain the source of truth for metrics. A database-level job claim helper uses `FOR UPDATE SKIP LOCKED` and an expiring lease; the worker does not call it yet.
+
+The database module is safe to import without credentials. `getDatabase()` reads `DATABASE_URL` only when called, and `checkDatabaseHealth()` reports an unconfigured database without trying to connect. No database connection or migration was run as part of the foundation work.
+
+### Configure Neon and manage migrations
+
+Set the Neon connection string as `DATABASE_URL` in the shell where you run database commands. Do not commit it. Generate or update SQL migrations locally without connecting to Neon:
+
+```bash
+npm run db:generate
+```
+
+Review and commit the generated SQL under `packages/database/drizzle/`. After configuring `DATABASE_URL` for the target Neon database, apply pending migrations with:
+
+```bash
+npm run db:migrate
+```
+
+For a single shell session, set the variable before applying migrations:
+
+```bash
+export DATABASE_URL='<Neon connection string>'
+npm run db:migrate
+```
+
+`npm run db:studio` opens Drizzle Studio and also requires a configured connection string. Never put real credentials in this README, `.env.example`, or source control.
