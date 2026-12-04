@@ -1,0 +1,21 @@
+{
+  "name": "roister-lead-qualification",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/web",
+    "apps/worker",
+    "packages/shared",
+    "packages/database",
+    "packages/qualification"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=@roister/web",
+    "dev:web": "npm run dev --workspace=@roister/web",
+    "dev:worker": "npm run dev --workspace=@roister/worker",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspace=@roister/web",
+    "start": "npm run start --workspace=@roister/web"
+  }
+}
