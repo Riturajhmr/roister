@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  transpilePackages: ["@roister/shared", "@roister/database"],
+  transpilePackages: ["@roister/shared", "@roister/database", "@roister/storage"],
   webpack(config) {
     config.resolve.extensionAlias = {
       ...config.resolve.extensionAlias,

@@ -1,6 +1,6 @@
-import { desc, eq } from "drizzle-orm";
+import { count, desc, eq } from "drizzle-orm";
 import { getDatabase } from "./connection.js";
-import { campaigns, campaignFiles, type NewCampaign, type NewCampaignFile } from "./schema/tables.js";
+import { campaigns, campaignFiles, leads, processingCheckpoints, processingErrors, processingJobs, type NewCampaign, type NewCampaignFile } from "./schema/tables.js";
 
 export async function createCampaign(input: Pick<NewCampaign, "name">) {
   const [campaign] = await getDatabase().insert(campaigns).values({ name: input.name }).returning();
@@ -8,7 +8,16 @@ export async function createCampaign(input: Pick<NewCampaign, "name">) {
 }
 
 export async function listCampaigns() {
-  return getDatabase().select().from(campaigns).orderBy(desc(campaigns.createdAt));
+  return getDatabase().select({ id: campaigns.id, name: campaigns.name, status: campaigns.status, createdAt: campaigns.createdAt, updatedAt: campaigns.updatedAt, completedAt: campaigns.completedAt, leadCount: count(leads.id).mapWith(Number) }).from(campaigns).leftJoin(leads, eq(leads.campaignId, campaigns.id)).groupBy(campaigns.id).orderBy(desc(campaigns.createdAt));
+}
+
+export async function getCampaignImportStatus(campaignId: string) {
+  const db = getDatabase();
+  const [job] = await db.select().from(processingJobs).where(eq(processingJobs.campaignId, campaignId)).orderBy(desc(processingJobs.createdAt)).limit(1);
+  if (!job) return null;
+  const [checkpoint] = await db.select().from(processingCheckpoints).where(eq(processingCheckpoints.processingJobId, job.id)).limit(1);
+  const errors = await db.select({ sourceRowNumber: processingErrors.sourceRowNumber, errorType: processingErrors.errorType, errorMessage: processingErrors.errorMessage, isRetryable: processingErrors.isRetryable, createdAt: processingErrors.createdAt }).from(processingErrors).where(eq(processingErrors.processingJobId, job.id)).orderBy(desc(processingErrors.createdAt)).limit(25);
+  return { job, counters: checkpoint?.checkpointData ?? null, errors };
 }
 
 export async function getCampaign(id: string) {

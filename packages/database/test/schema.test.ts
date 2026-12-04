@@ -15,7 +15,7 @@ import {
   promptVersions,
   qualificationResults,
 } from "../src/schema/index.js";
-import { checkDatabaseHealth, getDatabase } from "../src/index.js";
+import { checkDatabaseHealth, getDatabase, getDatabasePool } from "../src/index.js";
 import { claimNextProcessingJob } from "../src/job-claims.js";
 import type { NewCampaign, NewProcessingJob } from "../src/index.js";
 
@@ -53,6 +53,9 @@ test("schema declares key uniqueness, indexes, and qualification checks", () => 
   const leadConfig = getTableConfig(leads);
   assert(leadConfig.uniqueConstraints.some((constraint) => constraint.name === "leads_campaign_file_row_unique"));
   assert(leadConfig.indexes.some((item) => item.config.name === "leads_normalized_email_idx"));
+
+  const errorConfig = getTableConfig(processingErrors);
+  assert(errorConfig.indexes.some((item) => item.config.name === "processing_errors_job_stage_row_type_unique"));
 
   const promptConfig = getTableConfig(promptVersions);
   assert(promptConfig.uniqueConstraints.some((constraint) => constraint.name === "prompt_versions_campaign_stage_version_unique"));
@@ -92,6 +95,7 @@ test("database package import does not require a Neon connection", () => {
   delete process.env.DATABASE_URL;
   try {
     assert.throws(() => getDatabase(), /DATABASE_URL is not configured/);
+    assert.throws(() => getDatabasePool(), /DATABASE_URL is not configured/);
   } finally {
     if (previousUrl !== undefined) process.env.DATABASE_URL = previousUrl;
   }

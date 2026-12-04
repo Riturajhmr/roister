@@ -5,7 +5,7 @@ import { campaignCreateSchema, createCampaignRecord, listCampaignRecords } from 
 export async function GET() {
   try {
     const items = await listCampaignRecords(listCampaigns);
-    return Response.json({ data: items.map((item) => ({ ...item, leadCount: 0 })) });
+    return Response.json({ data: items });
   } catch (error) { return apiFailure(error); }
 }
 

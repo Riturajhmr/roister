@@ -6,11 +6,12 @@ import { getDatabase } from "./connection.js";
  * The single PostgreSQL statement uses row locking with SKIP LOCKED so parallel
  * workers do not claim the same job. This helper does not execute job work.
  */
-export async function claimNextProcessingJob(workerId: string, leaseSeconds = 60) {
+export async function claimNextProcessingJob(workerId: string, leaseSeconds = 90, stage = "import") {
   if (!workerId.trim()) throw new Error("workerId must not be blank.");
   if (!Number.isInteger(leaseSeconds) || leaseSeconds < 1 || leaseSeconds > 86_400) {
     throw new Error("leaseSeconds must be an integer between 1 and 86400.");
   }
+  if (stage !== "import") throw new Error("This worker claims only the CSV import stage.");
 
   const result = await getDatabase().execute(sql`
     WITH candidate AS (
@@ -20,6 +21,7 @@ export async function claimNextProcessingJob(workerId: string, leaseSeconds = 60
         status IN ('queued', 'retrying')
         OR (status = 'running' AND locked_until IS NOT NULL AND locked_until <= now())
       )
+        AND current_stage = ${stage}
         AND (next_retry_at IS NULL OR next_retry_at <= now())
         AND retry_count <= max_retries
       ORDER BY created_at, id

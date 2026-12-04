@@ -7,7 +7,8 @@
     "apps/worker",
     "packages/shared",
     "packages/database",
-    "packages/qualification"
+    "packages/qualification",
+    "packages/storage"
   ],
   "scripts": {
     "dev": "npm run dev --workspace=@roister/web",
@@ -16,6 +17,7 @@
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test:database": "npm run test --workspace=@roister/database",
+    "test:worker": "npm run test --workspace=@roister/worker",
     "db:generate": "npm run db:generate --workspace=@roister/database",
     "db:migrate": "npm run db:migrate --workspace=@roister/database",
     "db:studio": "npm run db:studio --workspace=@roister/database",

@@ -5,6 +5,7 @@ export interface CampaignApiClient {
   listCampaigns(): Promise<CampaignSummary[]>;
   createCampaign(input: { name: string }): Promise<CampaignSummary>;
   uploadFile(campaignId: string, role: "leads_csv" | "icp_pdf", file: File): Promise<unknown>;
+  enqueueImport(campaignId: string): Promise<{ id: string; status: string; stage: string }>;
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -22,5 +23,8 @@ export const campaignApi: CampaignApiClient = {
   uploadFile(campaignId, role, file) {
     const form = new FormData(); form.set("role", role); form.set("file", file);
     return request(`/api/campaigns/${campaignId}/files`, { method: "POST", body: form });
+  },
+  enqueueImport(campaignId) {
+    return request(`/api/campaigns/${campaignId}/process`, { method: "POST" });
   },
 };

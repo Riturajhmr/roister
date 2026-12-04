@@ -16,9 +16,10 @@ A TypeScript application foundation for importing, cleaning, and qualifying B2B 
 
 ```text
 apps/web/                 Next.js application and health endpoint
-apps/worker/              Independently runnable worker foundation
+apps/worker/              PostgreSQL-backed worker with streaming CSV import
 packages/shared/          Shared types and Zod schemas
-packages/database/        Neon and Drizzle connection foundation
+packages/database/        Neon, Drizzle schema, and persistence repositories
+packages/storage/         Shared S3-compatible object storage adapter
 packages/qualification/   Qualification interfaces and result types
 docs/                     Phase 0 requirements and implementation plan
 reference/                Supplied CSV, ICP PDF, and UI wireframe
@@ -46,6 +47,8 @@ npm run dev:worker    # Worker startup and graceful shutdown process
 npm run build         # Build all workspaces that provide a build script
 npm run typecheck     # Type-check all workspaces
 npm run lint          # Lint the web application
+npm run test:worker   # Test streaming CSV import and recovery
+npm run test:database # Test database schema and connection boundaries
 npm start             # Start the built web application
 ```
 
@@ -53,19 +56,21 @@ Health check: `GET /api/health` returns JSON with application health and service
 
 ## Current implementation status
 
-Phases 1–2 provide the workspace foundation, health endpoint, worker lifecycle shell, shared status schemas, Neon/Drizzle schema and initial SQL migration. Phase 3 added the campaign UI. Phase 4 connects campaign metadata and private CSV/PDF uploads to PostgreSQL and S3-compatible object storage. Processing, qualification, LLM calls, and worker jobs are not implemented; processing and qualification screens remain labelled illustrative data. See [Phase 0 requirements](docs/REQUIREMENTS.md) and [implementation plan](docs/IMPLEMENTATION_PLAN.md) for the recorded scope and later steps.
+Phases 1–2 provide the workspace foundation, health endpoint, shared status schemas, and Neon/Drizzle schema. Phase 3 added the campaign UI. Phase 4 connected campaign metadata and private CSV/PDF uploads to PostgreSQL and S3-compatible object storage. Phase 5 adds queued CSV streaming, deterministic email filtering, persisted rejected rows, batch transactions, checkpoints, and worker leases. PDF extraction, prompt generation, company/title qualification, and LLM calls remain out of scope; the corresponding examples remain labelled illustrative data. See [Phase 0 requirements](docs/REQUIREMENTS.md) and [implementation plan](docs/IMPLEMENTATION_PLAN.md) for later phases.
 
 ## Database architecture
 
-The `@roister/database` workspace uses Neon PostgreSQL and Drizzle ORM. Its schema tracks campaigns, uploaded-file metadata (object keys only; file bytes stay in object storage), extracted ICP profiles, immutable prompt versions, processing jobs and leases, source leads, qualification results, processing errors, and per-stage checkpoints. Campaign and job counters are operational progress fields; lead and result rows remain the source of truth for metrics. A database-level job claim helper uses `FOR UPDATE SKIP LOCKED` and an expiring lease; the worker does not call it yet.
+The `@roister/database` workspace uses Neon PostgreSQL and Drizzle ORM. Its schema tracks campaigns, uploaded-file metadata (object keys only; file bytes stay in object storage), extracted ICP profiles, immutable prompt versions, processing jobs and leases, source leads, qualification results, processing errors, and per-stage checkpoints. Phase 5 workers claim import jobs with `FOR UPDATE SKIP LOCKED`, stream private CSV objects, and atomically persist lead batches with counters and checkpoints.
 
-The database module is safe to import without credentials. `getDatabase()` reads `DATABASE_URL` only when called, and `checkDatabaseHealth()` reports an unconfigured database without trying to connect. Phase 4 adds campaign and campaign-file repository operations and a unique campaign/file-role constraint. Apply the new migration before using the APIs.
+The database module is safe to import without credentials. `getDatabase()` reads `DATABASE_URL` only when called, and `checkDatabaseHealth()` reports an unconfigured database without trying to connect. Phase 4 added campaign and campaign-file repository operations and a unique campaign/file-role constraint. Phase 5 adds an idempotent processing-error index. Apply pending migrations before using campaign processing.
 
 ### Configure campaign uploads
 
-Copy `.env.example` to `.env.local` and set `DATABASE_URL` plus private S3-compatible bucket credentials. `OBJECT_STORAGE_ENDPOINT` should be the provider's S3 API endpoint; `OBJECT_STORAGE_REGION` defaults to `auto`. The default file caps are 52,428,800 bytes (50 MiB) for CSV and 20,971,520 bytes (20 MiB) for PDF. Override them with positive integer byte counts in `MAX_CSV_FILE_SIZE_BYTES` and `MAX_PDF_FILE_SIZE_BYTES`. The upload endpoint accepts bounded multipart requests and requires a Content-Length header. The web process temporarily holds at most the configured maximum upload in memory while forwarding it; larger uploads need a future presigned multipart flow.
+Copy `.env.example` to `.env.local` and set `DATABASE_URL` plus private S3-compatible bucket credentials. `OBJECT_STORAGE_ENDPOINT` should be the provider's S3 API endpoint; `OBJECT_STORAGE_REGION` defaults to `auto`. The default file caps are 52,428,800 bytes (50 MiB) for CSV and 20,971,520 bytes (20 MiB) for PDF. Override them with positive integer byte counts in `MAX_CSV_FILE_SIZE_BYTES` and `MAX_PDF_FILE_SIZE_BYTES`. `CSV_IMPORT_BATCH_SIZE` defaults to 250 rows and accepts values from 1 to 3,000. The web upload endpoint accepts bounded multipart requests and requires a Content-Length header. The worker uses a read stream from the private object store rather than downloading the whole CSV.
 
-Campaign endpoints are `GET/POST /api/campaigns`, `GET /api/campaigns/:campaignId`, and `GET/POST /api/campaigns/:campaignId/files`. File downloads are not exposed. Configure the bucket as private and apply access controls at the provider. Authentication and tenant authorization are not implemented, so these APIs must not be exposed publicly until an auth/authorization layer is added.
+Campaign endpoints are `GET/POST /api/campaigns`, `GET /api/campaigns/:campaignId`, `GET/POST /api/campaigns/:campaignId/files`, `POST /api/campaigns/:campaignId/process`, and `GET /api/campaigns/:campaignId/processing`. CSV import is the only worker stage implemented. File downloads are not exposed. Configure the bucket as private and apply access controls at the provider. Authentication and tenant authorization are not implemented, so these APIs must not be exposed publicly until an auth/authorization layer is added.
+
+Each uploaded CSV has one idempotent import job. Retrying a failed job keeps its checkpoint and resumes committed batches; queueing a completed job returns the existing result rather than reprocessing it. If an internal run is deliberately created with a new job identity, leads upsert by campaign, source file, and logical CSV row, so existing lead rows are updated instead of duplicated.
 
 ### Configure Neon and manage migrations
 

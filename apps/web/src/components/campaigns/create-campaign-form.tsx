@@ -113,7 +113,9 @@ export function CreateCampaignForm() {
         await campaignApi.uploadFile(campaignId, "icp_pdf", files.pdf);
         setPdfUploaded(true);
       }
-      router.push(`/campaigns/${campaignId}/files`);
+      setNotice("Both files are stored. Queueing CSV import…");
+      await campaignApi.enqueueImport(campaignId);
+      router.push(`/campaigns/${campaignId}/processing`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Campaign setup could not be completed.");
     } finally {
@@ -138,7 +140,7 @@ export function CreateCampaignForm() {
         </div>
         <div className="flex flex-col-reverse gap-3 border-t border-slate-200 bg-slate-50/60 px-5 py-4 sm:flex-row sm:justify-end sm:px-8">
           <Link href="/" className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</Link>
-          <button type="submit" disabled={pending} className="inline-flex h-10 items-center justify-center rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-wait disabled:opacity-60">{pending ? "Uploading…" : savedCampaignId ? "Retry upload" : "Create campaign"}</button>
+          <button type="submit" disabled={pending} className="inline-flex h-10 items-center justify-center rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-wait disabled:opacity-60">{pending ? "Uploading…" : savedCampaignId ? "Retry setup" : "Create campaign"}</button>
         </div>
       </form>
     </div>

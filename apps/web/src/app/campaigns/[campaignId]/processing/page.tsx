@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { AlertTriangle, ArrowLeft, Check, Circle, Clock3, RotateCcw } from "lucide-react";
-import { BackendUnavailable } from "@/components/campaigns/backend-unavailable";
 import { PageHeading } from "@/components/ui/page-heading";
 import { isDemoCampaign } from "@/lib/mock/demo-data";
+import { PersistedProcessing } from "@/components/campaigns/persisted-processing";
 
 const stages = ["Import", "Clean", "Company Fit", "Title Fit", "Finalize"];
 
 export default async function ProcessingPage({ params }: { params: Promise<{ campaignId: string }> }) {
   const { campaignId } = await params;
-  if (!isDemoCampaign(campaignId)) return <BackendUnavailable />;
+  if (!isDemoCampaign(campaignId)) return <PersistedProcessing campaignId={campaignId} />;
   const failed = campaignId === "demo-uq";
   const current = failed ? 1 : 2;
   const progress = failed ? 34 : 62;

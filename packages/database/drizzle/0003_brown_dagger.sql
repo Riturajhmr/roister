@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "processing_errors_job_stage_row_type_unique" ON "processing_errors" USING btree ("processing_job_id","stage","source_row_number","error_type") WHERE "processing_errors"."source_row_number" IS NOT NULL;

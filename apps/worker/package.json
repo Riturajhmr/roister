@@ -5,10 +5,14 @@
   "scripts": {
     "dev": "node --import tsx --watch src/index.ts",
     "start": "node --import tsx src/index.ts",
+    "test": "node --import tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@roister/shared": "*"
+    "@roister/database": "^0.1.0",
+    "@roister/shared": "*",
+    "@roister/storage": "*",
+    "csv-parse": "^7.0.3"
   },
   "devDependencies": {
     "@types/node": "^22.19.1",

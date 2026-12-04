@@ -224,6 +224,7 @@ export const processingErrors = pgTable("processing_errors", {
   index("processing_errors_job_created_idx").on(table.processingJobId, table.createdAt),
   index("processing_errors_lead_idx").on(table.leadId),
   index("processing_errors_campaign_stage_idx").on(table.campaignId, table.stage),
+  uniqueIndex("processing_errors_job_stage_row_type_unique").on(table.processingJobId, table.stage, table.sourceRowNumber, table.errorType).where(sql`${table.sourceRowNumber} IS NOT NULL`),
 ]);
 
 export const processingCheckpoints = pgTable("processing_checkpoints", {
