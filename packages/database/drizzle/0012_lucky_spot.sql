@@ -1,0 +1,2 @@
+CREATE INDEX "leads_normalized_company_domain_idx" ON "leads" USING btree ("campaign_id","normalized_company_domain");--> statement-breakpoint
+CREATE INDEX "qualification_validation_job_status_idx" ON "qualification_results" USING btree ("processing_job_id","deterministic_validation_status");

@@ -3,12 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "node --import tsx --watch src/index.ts",
-    "start": "node --import tsx src/index.ts",
+    "dev": "node --import ../../scripts/load-root-env.mjs --import tsx --watch src/index.ts",
+    "start": "node --import ../../scripts/load-root-env.mjs --import tsx src/index.ts",
     "test": "node --import tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@roister/database": "^0.1.0",
     "@roister/shared": "*",
     "@roister/storage": "*",

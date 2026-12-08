@@ -35,7 +35,10 @@ export const personalEmailCheckStatusEnum = pgEnum("personal_email_check_status"
 export const domainMatchStatusEnum = pgEnum("domain_match_status", [
   "not_checked", "verified_match", "verified_variation", "mismatch", "unknown", "error",
 ]);
+export const deterministicValidationStatusEnum = pgEnum("deterministic_validation_status", ["pending", "passed", "rejected", "needs_review", "error"]);
+export const cleanupStatusEnum = pgEnum("cleanup_status", ["pending", "passed", "needs_review", "error"]);
 export const finalQualificationStatusEnum = pgEnum("final_qualification_status", ["pending", "qualified", "rejected", "needs_review", "error"]);
+export const finalQualificationDecisionEnum = pgEnum("final_qualification_decision", ["qualified", "not_qualified", "needs_review"]);
 
 const createdAt = () => timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow();
 const updatedAt = () => timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow();
@@ -166,6 +169,8 @@ export const leads = pgTable("leads", {
   normalizedEmail: text("normalized_email"),
   emailDomain: text("email_domain"),
   companyDomain: text("company_domain"),
+  originalCompanyDomain: text("original_company_domain"),
+  normalizedCompanyDomain: text("normalized_company_domain"),
   ingestionStatus: leadIngestionStatusEnum("ingestion_status").notNull().default("pending"),
   dropReason: text("drop_reason"),
   createdAt: createdAt(),
@@ -179,6 +184,7 @@ export const leads = pgTable("leads", {
   index("leads_normalized_email_idx").on(table.campaignId, table.normalizedEmail),
   index("leads_email_domain_idx").on(table.campaignId, table.emailDomain),
   index("leads_company_domain_idx").on(table.campaignId, table.companyDomain),
+  index("leads_normalized_company_domain_idx").on(table.campaignId, table.normalizedCompanyDomain),
 ]);
 
 export const qualificationResults = pgTable("qualification_results", {
@@ -190,14 +196,39 @@ export const qualificationResults = pgTable("qualification_results", {
   companyFitStatus: fitEvaluationStatusEnum("company_fit_status").notNull().default("pending"),
   companyFitReason: text("company_fit_reason"),
   companyFitConfidence: integer("company_fit_confidence"),
+  companyFitIcpProfileId: uuid("company_fit_icp_profile_id").references(() => icpProfiles.id, { onDelete: "restrict" }),
+  companyFitIcpSnapshot: jsonb("company_fit_icp_snapshot").$type<Record<string, unknown>>(),
+  companyFitEvidence: jsonb("company_fit_evidence").$type<Array<{ field: string; value: string; relevance: string }>>(),
+  companyFitMissingInformation: jsonb("company_fit_missing_information").$type<string[]>(),
+  companyFitInputFingerprint: varchar("company_fit_input_fingerprint", { length: 64 }),
+  companyFitMetadata: jsonb("company_fit_metadata").$type<Record<string, unknown>>(),
   titleFitStatus: fitEvaluationStatusEnum("title_fit_status"),
   titleFitReason: text("title_fit_reason"),
   titleFitConfidence: integer("title_fit_confidence"),
+  titleFitIcpProfileId: uuid("title_fit_icp_profile_id").references(() => icpProfiles.id, { onDelete: "restrict" }),
+  titleFitIcpSnapshot: jsonb("title_fit_icp_snapshot").$type<Record<string, unknown>>(),
+  titleFitEvidence: jsonb("title_fit_evidence").$type<Array<{ text: string; source: string }>>(),
+  titleFitMissingInformation: jsonb("title_fit_missing_information").$type<string[]>(),
+  titleFitInputFingerprint: varchar("title_fit_input_fingerprint", { length: 64 }),
+  titleFitMetadata: jsonb("title_fit_metadata").$type<Record<string, unknown>>(),
   personalEmailCheckStatus: personalEmailCheckStatusEnum("personal_email_check_status").notNull().default("pending"),
   domainMatchStatus: domainMatchStatusEnum("domain_match_status").notNull().default("not_checked"),
+  deterministicValidationStatus: deterministicValidationStatusEnum("deterministic_validation_status").notNull().default("pending"),
+  deterministicValidationReasons: jsonb("deterministic_validation_reasons").$type<string[]>(),
+  personalEmailCheckReason: text("personal_email_check_reason"),
+  domainMatchReason: text("domain_match_reason"),
+  personNameCleanupStatus: cleanupStatusEnum("person_name_cleanup_status").notNull().default("pending"),
+  personNameCleanupReason: text("person_name_cleanup_reason"),
+  companyNameCleanupStatus: cleanupStatusEnum("company_name_cleanup_status").notNull().default("pending"),
+  companyNameCleanupReason: text("company_name_cleanup_reason"),
+  originalCompanyDomain: text("original_company_domain"),
+  normalizedCompanyDomain: text("normalized_company_domain"),
+  validationVersion: varchar("validation_version", { length: 40 }),
+  validatedAt: timestamp("validated_at", { withTimezone: true, mode: "date" }),
   finalStatus: finalQualificationStatusEnum("final_status").notNull().default("pending"),
   finalReason: text("final_reason"),
   modelName: varchar("model_name", { length: 160 }),
+  providerName: varchar("provider_name", { length: 100 }),
   evaluatedAt: timestamp("evaluated_at", { withTimezone: true, mode: "date" }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -206,13 +237,99 @@ export const qualificationResults = pgTable("qualification_results", {
   check("qualification_title_confidence_range", sql`${table.titleFitConfidence} IS NULL OR ${table.titleFitConfidence} BETWEEN 0 AND 100`),
   check("qualification_company_no_fit_skips_title", sql`${table.companyFitStatus} <> 'no_fit' OR (${table.titleFitStatus} IS NULL AND ${table.titleFitReason} IS NULL AND ${table.titleFitConfidence} IS NULL AND ${table.titlePromptVersionId} IS NULL)`),
   check("qualification_title_eval_has_prompt", sql`${table.titleFitStatus} IS NULL OR ${table.titleFitStatus} = 'skipped' OR ${table.titlePromptVersionId} IS NOT NULL`),
+  check("qualification_title_fit_requires_company_fit", sql`${table.titleFitStatus} IS NULL OR ${table.companyFitStatus} = 'fit'`),
+  check("qualification_title_icp_snapshot_required", sql`${table.titleFitStatus} IS NULL OR ${table.titleFitIcpProfileId} IS NOT NULL`),
+  check("qualification_title_fingerprint_valid", sql`${table.titleFitInputFingerprint} IS NULL OR length(${table.titleFitInputFingerprint}) = 64`),
   unique("qualification_results_lead_job_unique").on(table.leadId, table.processingJobId),
+  check("qualification_company_icp_snapshot_required", sql`${table.companyFitStatus} = 'pending' OR ${table.companyFitIcpProfileId} IS NOT NULL`),
+  check("qualification_company_fingerprint_valid", sql`${table.companyFitInputFingerprint} IS NULL OR length(${table.companyFitInputFingerprint}) = 64`),
   index("qualification_results_job_status_idx").on(table.processingJobId, table.finalStatus),
   index("qualification_results_final_status_created_idx").on(table.finalStatus, table.createdAt, table.id),
   index("qualification_results_company_fit_idx").on(table.companyFitStatus),
   index("qualification_results_title_fit_idx").on(table.titleFitStatus),
+  index("qualification_results_title_fit_job_status_idx").on(table.processingJobId, table.titleFitStatus),
+  index("qualification_validation_job_status_idx").on(table.processingJobId, table.deterministicValidationStatus),
   index("qualification_results_company_prompt_idx").on(table.companyPromptVersionId),
   index("qualification_results_title_prompt_idx").on(table.titlePromptVersionId),
+]);
+
+export const finalQualificationResults = pgTable("final_qualification_results", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  campaignId: uuid("campaign_id").notNull().references(() => campaigns.id, { onDelete: "cascade" }),
+  leadId: uuid("lead_id").notNull().references(() => leads.id, { onDelete: "cascade" }),
+  processingJobId: uuid("processing_job_id").notNull().references(() => processingJobs.id, { onDelete: "cascade" }),
+  companyResultId: uuid("company_result_id").references(() => qualificationResults.id, { onDelete: "set null" }),
+  titleResultId: uuid("title_result_id").references(() => qualificationResults.id, { onDelete: "set null" }),
+  validationResultId: uuid("validation_result_id").references(() => qualificationResults.id, { onDelete: "set null" }),
+  companyPromptVersionId: uuid("company_prompt_version_id").notNull().references(() => promptVersions.id, { onDelete: "restrict" }),
+  titlePromptVersionId: uuid("title_prompt_version_id").notNull().references(() => promptVersions.id, { onDelete: "restrict" }),
+  icpProfileId: uuid("icp_profile_id").notNull().references(() => icpProfiles.id, { onDelete: "restrict" }),
+  finalStatus: finalQualificationDecisionEnum("final_status").notNull(),
+  reason: text("reason").notNull(),
+  failedStages: jsonb("failed_stages").$type<string[]>().notNull().default([]),
+  ruleVersion: varchar("rule_version", { length: 40 }).notNull(),
+  qualificationFingerprint: varchar("qualification_fingerprint", { length: 64 }).notNull(),
+  qualifiedAt: timestamp("qualified_at", { withTimezone: true, mode: "date" }),
+  evaluatedAt: timestamp("evaluated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (table) => [
+  unique("final_qualification_lead_job_unique").on(table.leadId, table.processingJobId),
+  check("final_qualification_fingerprint_length", sql`length(${table.qualificationFingerprint}) = 64`),
+  index("final_qualification_job_status_idx").on(table.processingJobId, table.finalStatus),
+  index("final_qualification_campaign_status_idx").on(table.campaignId, table.finalStatus, table.leadId),
+  index("final_qualification_fingerprint_idx").on(table.campaignId, table.qualificationFingerprint),
+]);
+
+export const companyFitCache = pgTable("company_fit_cache", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  campaignId: uuid("campaign_id").notNull().references(() => campaigns.id, { onDelete: "cascade" }),
+  processingJobId: uuid("processing_job_id").notNull().references(() => processingJobs.id, { onDelete: "cascade" }),
+  inputFingerprint: varchar("input_fingerprint", { length: 64 }).notNull(),
+  promptVersionId: uuid("prompt_version_id").notNull().references(() => promptVersions.id, { onDelete: "restrict" }),
+  icpProfileId: uuid("icp_profile_id").notNull().references(() => icpProfiles.id, { onDelete: "restrict" }),
+  icpSnapshot: jsonb("icp_snapshot").$type<Record<string, unknown>>().notNull().default({}),
+  companyInput: jsonb("company_input").$type<Record<string, string>>().notNull(),
+  status: fitEvaluationStatusEnum("status").notNull(),
+  explanation: text("explanation").notNull(),
+  evidence: jsonb("evidence").$type<Array<{ field: string; value: string; relevance: string }>>().notNull().default([]),
+  missingInformation: jsonb("missing_information").$type<string[]>().notNull().default([]),
+  confidence: integer("confidence").notNull(),
+  providerName: varchar("provider_name", { length: 100 }).notNull(),
+  modelName: varchar("model_name", { length: 160 }).notNull(),
+  createdAt: createdAt(),
+}, (table) => [
+  check("company_fit_cache_status_result_only", sql`${table.status} IN ('fit', 'no_fit', 'needs_review', 'error')`),
+  check("company_fit_cache_confidence_range", sql`${table.confidence} BETWEEN 0 AND 100`),
+  check("company_fit_cache_fingerprint_length", sql`length(${table.inputFingerprint}) = 64`),
+  unique("company_fit_cache_campaign_fingerprint_unique").on(table.campaignId, table.inputFingerprint),
+  index("company_fit_cache_versions_idx").on(table.promptVersionId, table.icpProfileId),
+]);
+
+export const titleFitCache = pgTable("title_fit_cache", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  campaignId: uuid("campaign_id").notNull().references(() => campaigns.id, { onDelete: "cascade" }),
+  processingJobId: uuid("processing_job_id").notNull().references(() => processingJobs.id, { onDelete: "cascade" }),
+  inputFingerprint: varchar("input_fingerprint", { length: 64 }).notNull(),
+  promptVersionId: uuid("prompt_version_id").notNull().references(() => promptVersions.id, { onDelete: "restrict" }),
+  icpProfileId: uuid("icp_profile_id").notNull().references(() => icpProfiles.id, { onDelete: "restrict" }),
+  icpSnapshot: jsonb("icp_snapshot").$type<Record<string, unknown>>().notNull(),
+  personInput: jsonb("person_input").$type<Record<string, string>>().notNull(),
+  status: fitEvaluationStatusEnum("status").notNull(),
+  explanation: text("explanation").notNull(),
+  evidence: jsonb("evidence").$type<Array<{ text: string; source: string }>>().notNull().default([]),
+  missingInformation: jsonb("missing_information").$type<string[]>().notNull().default([]),
+  confidence: integer("confidence").notNull(),
+  providerName: varchar("provider_name", { length: 100 }).notNull(),
+  modelName: varchar("model_name", { length: 160 }).notNull(),
+  llmCall: boolean("llm_call").notNull().default(false),
+  createdAt: createdAt(),
+}, (table) => [
+  check("title_fit_cache_status_result_only", sql`${table.status} IN ('fit', 'no_fit', 'needs_review', 'error')`),
+  check("title_fit_cache_confidence_range", sql`${table.confidence} BETWEEN 0 AND 100`),
+  check("title_fit_cache_fingerprint_length", sql`length(${table.inputFingerprint}) = 64`),
+  unique("title_fit_cache_campaign_fingerprint_unique").on(table.campaignId, table.inputFingerprint),
+  index("title_fit_cache_versions_idx").on(table.promptVersionId, table.icpProfileId),
 ]);
 
 export const processingErrors = pgTable("processing_errors", {
@@ -266,6 +383,10 @@ export type Lead = typeof leads.$inferSelect;
 export type NewLead = typeof leads.$inferInsert;
 export type QualificationResult = typeof qualificationResults.$inferSelect;
 export type NewQualificationResult = typeof qualificationResults.$inferInsert;
+export type CompanyFitCacheRecord = typeof companyFitCache.$inferSelect;
+export type NewCompanyFitCacheRecord = typeof companyFitCache.$inferInsert;
+export type TitleFitCacheRecord = typeof titleFitCache.$inferSelect;
+export type NewTitleFitCacheRecord = typeof titleFitCache.$inferInsert;
 export type ProcessingError = typeof processingErrors.$inferSelect;
 export type NewProcessingError = typeof processingErrors.$inferInsert;
 export type ProcessingCheckpoint = typeof processingCheckpoints.$inferSelect;

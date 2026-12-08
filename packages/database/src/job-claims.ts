@@ -11,7 +11,7 @@ export async function claimNextProcessingJob(workerId: string, leaseSeconds = 90
   if (!Number.isInteger(leaseSeconds) || leaseSeconds < 1 || leaseSeconds > 86_400) {
     throw new Error("leaseSeconds must be an integer between 1 and 86400.");
   }
-  if (stage !== "import" && stage !== "icp_extraction") throw new Error("Unsupported processing stage.");
+  if (stage !== "import" && stage !== "icp_extraction" && stage !== "company_fit" && stage !== "title_fit" && stage !== "clean" && stage !== "finalize") throw new Error("Unsupported processing stage.");
 
   const result = await getDatabase().execute(sql`
     WITH candidate AS (

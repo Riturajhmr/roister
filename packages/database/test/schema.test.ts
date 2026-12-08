@@ -7,6 +7,9 @@ import { campaignStatusSchema, fitEvaluationStatusSchema } from "@roister/shared
 import {
   campaigns,
   campaignFiles,
+  companyFitCache,
+  finalQualificationResults,
+  titleFitCache,
   icpProfiles,
   leads,
   processingCheckpoints,
@@ -17,16 +20,17 @@ import {
 } from "../src/schema/index.js";
 import { checkDatabaseHealth, getDatabase, getDatabasePool } from "../src/index.js";
 import { claimNextProcessingJob } from "../src/job-claims.js";
+import { reconcileTitleFitCounters } from "../src/title-fit.js";
 import type { NewCampaign, NewProcessingJob } from "../src/index.js";
 
-test("exports all nine database tables and inferred insert types", () => {
+test("exports all twelve database tables and inferred insert types", () => {
   const names = [
-    campaigns, campaignFiles, icpProfiles, promptVersions, processingJobs,
-    leads, qualificationResults, processingErrors, processingCheckpoints,
+    campaigns, campaignFiles, icpProfiles, promptVersions, processingJobs, companyFitCache, titleFitCache,
+    leads, qualificationResults, finalQualificationResults, processingErrors, processingCheckpoints,
   ].map(getTableName);
   assert.deepEqual(names, [
     "campaigns", "campaign_files", "icp_profiles", "prompt_versions", "processing_jobs",
-    "leads", "qualification_results", "processing_errors", "processing_checkpoints",
+    "company_fit_cache", "title_fit_cache", "leads", "qualification_results", "final_qualification_results", "processing_errors", "processing_checkpoints",
   ]);
 
   const campaign: NewCampaign = { name: "Example campaign", status: "ready" };
@@ -63,7 +67,22 @@ test("schema declares key uniqueness, indexes, and qualification checks", () => 
 
   const resultConfig = getTableConfig(qualificationResults);
   assert(resultConfig.checks.some((constraint) => constraint.name === "qualification_company_no_fit_skips_title"));
+  assert(resultConfig.checks.some((constraint) => constraint.name === "qualification_title_fit_requires_company_fit"));
   assert(resultConfig.uniqueConstraints.some((constraint) => constraint.name === "qualification_results_lead_job_unique"));
+  const finalConfig = getTableConfig(finalQualificationResults);
+  assert(finalConfig.uniqueConstraints.some((constraint) => constraint.name === "final_qualification_lead_job_unique"));
+  assert(finalConfig.indexes.some((item) => item.config.name === "final_qualification_job_status_idx"));
+
+  const cacheConfig = getTableConfig(companyFitCache);
+  assert(cacheConfig.uniqueConstraints.some((constraint) => constraint.name === "company_fit_cache_campaign_fingerprint_unique"));
+  assert(cacheConfig.checks.some((constraint) => constraint.name === "company_fit_cache_status_result_only"));
+  assert.equal(cacheConfig.foreignKeys.length, 4);
+
+  const titleCacheConfig = getTableConfig(titleFitCache);
+  assert(titleCacheConfig.uniqueConstraints.some((constraint) => constraint.name === "title_fit_cache_campaign_fingerprint_unique"));
+  assert(titleCacheConfig.checks.some((constraint) => constraint.name === "title_fit_cache_status_result_only"));
+  assert(titleCacheConfig.columns.some((column) => column.name === "llm_call"));
+  assert.equal(titleCacheConfig.foreignKeys.length, 4);
 
   assert.equal(getTableConfig(campaignFiles).foreignKeys.length, 1);
   assert.equal(getTableConfig(icpProfiles).foreignKeys.length, 2);
@@ -90,6 +109,8 @@ test("ICP and prompt schema supports extraction review and retry-safe prompt his
   assert.match(allMigrations, /source_text/);
   assert.match(allMigrations, /generation_key/);
   assert.match(allMigrations, /processing_errors_job_stage_type_without_row_unique/);
+  assert.match(allMigrations, /title_fit_cache_campaign_fingerprint_unique/);
+  assert.match(allMigrations, /qualification_results_title_fit_job_status_idx/);
 });
 
 test("Drizzle Kit config and database scripts are present without requiring credentials", async () => {
@@ -129,7 +150,14 @@ test("health check and claim validation do not connect without configuration", a
     assert.deepEqual(await checkDatabaseHealth(), { configured: false, healthy: false });
     await assert.rejects(claimNextProcessingJob(" "), /workerId must not be blank/);
     await assert.rejects(claimNextProcessingJob("worker-1", 0), /leaseSeconds must be an integer/);
+    await assert.rejects(claimNextProcessingJob("worker-1", 90, "title_fit"), /DATABASE_URL is not configured/);
   } finally {
     if (previousUrl !== undefined) process.env.DATABASE_URL = previousUrl;
   }
+});
+
+test("title-fit reporting counters reconcile statuses, pending rows, failures, calls, and reuse", () => {
+  const counters = reconcileTitleFitCounters({ eligible: 12, fit: 4, noFit: 3, needsReview: 2, failed: 1, llmCalls: 8, cachedReused: 4, uniqueInputs: 9 });
+  assert.deepEqual(counters, { eligibleTitleFitLeads: 12, processed: 10, titleFit: 4, titleNoFit: 3, titleNeedsReview: 2, pendingTitleFit: 2, failedTitleFit: 1, llmCalls: 8, cachedEvaluationsReused: 4, uniqueTitleInputs: 9 });
+  assert.throws(() => reconcileTitleFitCounters({ eligible: 2, fit: 2, noFit: 1, needsReview: 0, failed: 0, llmCalls: 3, cachedReused: 0, uniqueInputs: 3 }), /exceed the eligible-lead count/);
 });

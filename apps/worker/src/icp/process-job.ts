@@ -2,7 +2,8 @@ import { failIcpExtraction, getIcpSource, markIcpNeedsReview, persistIcpExtracti
 import { createS3Storage, getStorageConfig } from "@roister/storage";
 import { extractedIcpNeedsReview, extractedIcpSchema } from "@roister/qualification";
 import { configuredOcrAdapter, extractPdfText, OcrUnavailableError } from "./pdf-extractor.js";
-import { createOpenAiIcpAdapter, retryTransient, type IcpLlmAdapter } from "./llm.js";
+import { createIcpLlmAdapter, retryTransient, type IcpLlmAdapter } from "./llm.js";
+import { getLlmStartRateLimiter } from "../llm-rate-limit.js";
 import { generateIcpPrompts } from "./prompts.js";
 import { verifyIcpEvidence } from "./evidence.js";
 
@@ -30,7 +31,7 @@ export async function processIcpExtractionJob(job: ClaimedJob, workerId: string,
   const storage = overrides?.getStream ? undefined : createS3Storage(getStorageConfig());
   const dependencies: IcpJobDependencies = {
     getSource: getIcpSource, getStream: (key) => storage!.getStream(key), closeStorage: () => storage?.close(),
-    llm: createOpenAiIcpAdapter(), extract: (bytes) => extractPdfText(bytes, configuredOcrAdapter()),
+    llm: overrides?.llm ?? createIcpLlmAdapter(), extract: (bytes) => extractPdfText(bytes, configuredOcrAdapter()),
     persist: persistIcpExtraction, needsReview: markIcpNeedsReview, renew: renewProcessingJobLease,
     ...overrides,
   };
@@ -53,7 +54,8 @@ export async function processIcpExtractionJob(job: ClaimedJob, workerId: string,
       await dependencies.needsReview({ jobId: job.id, campaignId: job.campaign_id, sourceFileId, workerId, error: "PDF text was extracted, but no LLM provider and model are configured for structured ICP extraction.", metadata: { pageCount: pdf.pageCount, characterCount: pdf.characterCount, likelyScanned: pdf.likelyScanned, ocrUsed: pdf.ocrUsed, providerName: null, modelName: null }, sourceText: pdf.text });
       return;
     }
-    const criteria = verifyIcpEvidence(extractedIcpSchema.parse(await retryTransient(() => dependencies.llm!.extract({ pages: pdf.pages }))), pdf.pages);
+    const rateLimit = getLlmStartRateLimiter(configInteger(process.env.LLM_REQUESTS_PER_MINUTE, 60, 1, 600));
+    const criteria = verifyIcpEvidence(extractedIcpSchema.parse(await retryTransient(async () => { await rateLimit(); return dependencies.llm!.extract({ pages: pdf.pages }); })), pdf.pages);
     if (leaseLost) return;
     const prompts = generateIcpPrompts(criteria);
     await dependencies.persist({ jobId: job.id, campaignId: job.campaign_id, sourceFileId, workerId, sourceText: pdf.text, metadata: { pageCount: pdf.pageCount, characterCount: pdf.characterCount, likelyScanned: pdf.likelyScanned, ocrUsed: pdf.ocrUsed }, criteria, status: extractedIcpNeedsReview(criteria) ? "needs_review" : "completed", providerName: dependencies.llm.providerName, modelName: dependencies.llm.modelName, prompts });
@@ -64,6 +66,13 @@ export async function processIcpExtractionJob(job: ClaimedJob, workerId: string,
     }
     throw error;
   } finally { clearInterval(heartbeat); if (storageOpened) dependencies.closeStorage(); }
+}
+
+function configInteger(value: string | undefined, fallback: number, min: number, max: number) {
+  if (!value) return fallback;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < min || parsed > max) throw new Error("LLM_REQUESTS_PER_MINUTE must be an integer from 1 through 600.");
+  return parsed;
 }
 
 export async function recordIcpExtractionFailure(job: ClaimedJob, workerId: string, error: unknown) {

@@ -31,7 +31,7 @@ export async function closeDatabasePool() {
   }
 }
 
-/** Placeholder health check; no connection is attempted unless configured. */
+/** Executes a lightweight query and reports reachability without exposing driver errors. */
 export async function checkDatabaseHealth(): Promise<{ configured: boolean; healthy: boolean }> {
   if (!process.env.DATABASE_URL) return { configured: false, healthy: false };
   try {

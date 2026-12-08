@@ -1,0 +1,1 @@
+CREATE INDEX "qualification_results_title_fit_job_status_idx" ON "qualification_results" USING btree ("processing_job_id","title_fit_status");

@@ -65,6 +65,8 @@ test("generates distinct company and title prompt templates from explicit eviden
   assert.notEqual(prompts.company_fit, prompts.title_fit);
   assert.match(prompts.company_fit, /Never use a person's job title/);
   assert.match(prompts.title_fit, /Do not re-evaluate company fit/);
+  assert.match(prompts.title_fit, /use company-level criteria or a company-fit decision as title-level evidence/);
+  assert.match(prompts.title_fit, /"missing_information"/);
   assert.match(prompts.company_fit, /"North America"/);
   assert.doesNotMatch(prompts.company_fit, /Chief Marketing Officer/);
   assert.doesNotMatch(prompts.title_fit, /North America|Professional Services|51-100/);

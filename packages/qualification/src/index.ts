@@ -1,5 +1,9 @@
 import type { LeadProcessingStatus } from "@roister/shared";
 export * from "./icp-schema.js";
+export * from "./company-fit-schema.js";
+export * from "./title-fit-schema.js";
+
+export const isEligibleForTitleFit = (companyFitStatus: string) => companyFitStatus === "fit";
 
 export interface IcpExtractionInput {
   documentText: string;

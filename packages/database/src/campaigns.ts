@@ -1,4 +1,4 @@
-import { count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, like } from "drizzle-orm";
 import { getDatabase } from "./connection.js";
 import { campaigns, campaignFiles, leads, processingCheckpoints, processingErrors, processingJobs, type NewCampaign, type NewCampaignFile } from "./schema/tables.js";
 
@@ -13,7 +13,7 @@ export async function listCampaigns() {
 
 export async function getCampaignImportStatus(campaignId: string) {
   const db = getDatabase();
-  const [job] = await db.select().from(processingJobs).where(eq(processingJobs.campaignId, campaignId)).orderBy(desc(processingJobs.createdAt)).limit(1);
+  const [job] = await db.select().from(processingJobs).where(and(eq(processingJobs.campaignId, campaignId), like(processingJobs.idempotencyKey, "csv-import:%"))).orderBy(desc(processingJobs.createdAt)).limit(1);
   if (!job) return null;
   const [checkpoint] = await db.select().from(processingCheckpoints).where(eq(processingCheckpoints.processingJobId, job.id)).limit(1);
   const errors = await db.select({ sourceRowNumber: processingErrors.sourceRowNumber, errorType: processingErrors.errorType, errorMessage: processingErrors.errorMessage, isRetryable: processingErrors.isRetryable, createdAt: processingErrors.createdAt }).from(processingErrors).where(eq(processingErrors.processingJobId, job.id)).orderBy(desc(processingErrors.createdAt)).limit(25);

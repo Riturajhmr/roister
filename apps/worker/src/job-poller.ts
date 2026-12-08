@@ -3,6 +3,10 @@ import { hostname } from "node:os";
 import { claimNextProcessingJob, closeDatabasePool } from "@roister/database";
 import { processCsvImportJob, recordCsvImportFailure, CSV_IMPORT_LEASE_SECONDS } from "./csv/process-job.js";
 import { processIcpExtractionJob, recordIcpExtractionFailure } from "./icp/process-job.js";
+import { processCompanyFitJob, recordCompanyFitFailure } from "./company-fit/process-job.js";
+import { processTitleFitJob, recordTitleFitFailure } from "./title-fit/process-job.js";
+import { processDeterministicValidationJob, recordDeterministicValidationFailure } from "./clean/process-job.js";
+import { processFinalQualificationJob, recordFinalQualificationFailure } from "./finalize/process-job.js";
 
 export interface JobPoller {
   start(): Promise<void>;
@@ -19,9 +23,9 @@ export type PollerDependencies = {
 };
 
 const defaultDependencies: PollerDependencies = {
-  claim: async (workerId, leaseSeconds) => await claimNextProcessingJob(workerId, leaseSeconds, "icp_extraction") ?? await claimNextProcessingJob(workerId, leaseSeconds, "import"),
-  process: async (job, workerId) => job.current_stage === "icp_extraction" ? processIcpExtractionJob(job, workerId) : processCsvImportJob(job, workerId),
-  fail: (job, workerId, error) => job.current_stage === "icp_extraction" ? recordIcpExtractionFailure(job, workerId, error) : recordCsvImportFailure(job, workerId, error),
+  claim: async (workerId, leaseSeconds) => await claimNextProcessingJob(workerId, leaseSeconds, "company_fit") ?? await claimNextProcessingJob(workerId, leaseSeconds, "title_fit") ?? await claimNextProcessingJob(workerId, leaseSeconds, "clean") ?? await claimNextProcessingJob(workerId, leaseSeconds, "finalize") ?? await claimNextProcessingJob(workerId, leaseSeconds, "icp_extraction") ?? await claimNextProcessingJob(workerId, leaseSeconds, "import"),
+  process: async (job, workerId) => job.current_stage === "icp_extraction" ? processIcpExtractionJob(job, workerId) : job.current_stage === "company_fit" ? processCompanyFitJob(job, workerId) : job.current_stage === "title_fit" ? processTitleFitJob(job, workerId) : job.current_stage === "clean" ? processDeterministicValidationJob(job, workerId) : job.current_stage === "finalize" ? processFinalQualificationJob(job, workerId) : processCsvImportJob(job, workerId),
+  fail: (job, workerId, error) => job.current_stage === "icp_extraction" ? recordIcpExtractionFailure(job, workerId, error) : job.current_stage === "company_fit" ? recordCompanyFitFailure(job, workerId, error) : job.current_stage === "title_fit" ? recordTitleFitFailure(job, workerId, error) : job.current_stage === "clean" ? recordDeterministicValidationFailure(job, workerId, error) : job.current_stage === "finalize" ? recordFinalQualificationFailure(job, workerId, error) : recordCsvImportFailure(job, workerId, error),
   close: closeDatabasePool,
 };
 
